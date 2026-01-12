@@ -1,0 +1,1235 @@
+{
+	"info": {
+		"_postman_id": "key-manager-api-collection",
+		"name": "Key Manager API Testing Collection",
+		"description": "Comprehensive Postman collection for testing all Key Manager Library APIs including creation, validation, revocation, and listing operations.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+		"_exporter_id": "12345678"
+	},
+	"item": [
+		{
+			"name": "Authentication & Setup",
+			"item": [
+				{
+					"name": "Health Check",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/health",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"health"
+							]
+						},
+						"description": "Basic health check to verify the API is running"
+					},
+					"response": []
+				}
+			],
+			"description": "Basic setup and health checks"
+		},
+		{
+			"name": "API Key Creation",
+			"item": [
+				{
+					"name": "Create API Key - Basic",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 201\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"",
+									"pm.test(\"Response has success true\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData.success).to.be.true;",
+									"});",
+									"",
+									"pm.test(\"Response contains API key\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData.data).to.have.property('rawKey');",
+									"    pm.expect(jsonData.data).to.have.property('keyId');",
+									"    ",
+									"    // Store the key for future tests",
+									"    pm.environment.set('test_api_key', jsonData.data.rawKey);",
+									"    pm.environment.set('test_key_id', jsonData.data.keyId);",
+									"});",
+									"",
+									"pm.test(\"API key has correct format\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    const apiKey = jsonData.data.rawKey;",
+									"    // Check if it's a UUID v4 format",
+									"    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;",
+									"    pm.expect(apiKey).to.match(uuidRegex);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"userId\": 123,\n  \"permissions\": [\"read\", \"write\"],\n  \"expiresAt\": \"2025-12-31T23:59:59.000Z\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/keys",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys"
+							]
+						},
+						"description": "Create a basic API key with read/write permissions"
+					},
+					"response": []
+				},
+				{
+					"name": "Create API Key - Admin Permissions",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 201\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"",
+									"pm.test(\"Admin key created successfully\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData.data.permissions).to.include('admin');",
+									"    ",
+									"    // Store admin key for privileged operations",
+									"    pm.environment.set('admin_api_key', jsonData.data.rawKey);",
+									"    pm.environment.set('admin_key_id', jsonData.data.keyId);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"userId\": 456,\n  \"permissions\": [\"read\", \"write\", \"admin\", \"delete\"],\n  \"expiresAt\": \"2026-12-31T23:59:59.000Z\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/keys",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys"
+							]
+						},
+						"description": "Create an admin API key with full permissions"
+					},
+					"response": []
+				},
+				{
+					"name": "Create API Key - No Expiry",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 201\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"",
+									"pm.test(\"Key created without expiry\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    // Should have default 1 year expiry",
+									"    pm.expect(jsonData.data).to.have.property('expiresAt');",
+									"    ",
+									"    // Store for testing",
+									"    pm.environment.set('permanent_api_key', jsonData.data.rawKey);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"userId\": 789,\n  \"permissions\": [\"read\"]\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/keys",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys"
+							]
+						},
+						"description": "Create an API key without explicit expiry date"
+					},
+					"response": []
+				},
+				{
+					"name": "Create API Key - Invalid Data",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 400\", function () {",
+									"    pm.response.to.have.status(400);",
+									"});",
+									"",
+									"pm.test(\"Error response format\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData.success).to.be.false;",
+									"    pm.expect(jsonData).to.have.property('error');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"userId\": \"invalid\",\n  \"permissions\": \"not_an_array\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/keys",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys"
+							]
+						},
+						"description": "Test validation with invalid data"
+					},
+					"response": []
+				}
+			],
+			"description": "Test API key creation with various scenarios"
+		},
+		{
+			"name": "API Key Validation",
+			"item": [
+				{
+					"name": "Validate API Key - Valid Key",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 200\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test(\"Key validation successful\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData.success).to.be.true;",
+									"    pm.expect(jsonData.data.isValid).to.be.true;",
+									"});",
+									"",
+									"pm.test(\"Validation contains key info\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData.data).to.have.property('keyInfo');",
+									"    pm.expect(jsonData.data.keyInfo).to.have.property('permissions');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"api_key\": \"{{test_api_key}}\",\n  \"required_permissions\": [\"read\"]\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/keys/validate",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys",
+								"validate"
+							]
+						},
+						"description": "Validate a valid API key with required permissions"
+					},
+					"response": []
+				},
+				{
+					"name": "Validate API Key - Insufficient Permissions",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 403\", function () {",
+									"    pm.response.to.have.status(403);",
+									"});",
+									"",
+									"pm.test(\"Permission denied response\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData.success).to.be.false;",
+									"    pm.expect(jsonData.data.reason).to.include('PERMISSION');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"api_key\": \"{{test_api_key}}\",\n  \"required_permissions\": [\"admin\"]\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/keys/validate",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys",
+								"validate"
+							]
+						},
+						"description": "Test validation with insufficient permissions"
+					},
+					"response": []
+				},
+				{
+					"name": "Validate API Key - Invalid Key",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 401 or 404\", function () {",
+									"    pm.expect(pm.response.code).to.be.oneOf([401, 404]);",
+									"});",
+									"",
+									"pm.test(\"Invalid key response\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData.success).to.be.false;",
+									"    pm.expect(jsonData.data.isValid).to.be.false;",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"api_key\": \"00000000-0000-4000-8000-000000000000\",\n  \"required_permissions\": [\"read\"]\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/keys/validate",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys",
+								"validate"
+							]
+						},
+						"description": "Test validation with an invalid/non-existent key"
+					},
+					"response": []
+				},
+				{
+					"name": "Validate API Key - No Permissions Required",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 200\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test(\"Validation successful without permissions\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData.success).to.be.true;",
+									"    pm.expect(jsonData.data.isValid).to.be.true;",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"api_key\": \"{{test_api_key}}\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/keys/validate",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys",
+								"validate"
+							]
+						},
+						"description": "Validate API key without specific permission requirements"
+					},
+					"response": []
+				}
+			],
+			"description": "Test API key validation with various scenarios"
+		},
+		{
+			"name": "API Key Revocation",
+			"item": [
+				{
+					"name": "Revoke API Key - Valid Key",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 200\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test(\"Revocation successful\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData.success).to.be.true;",
+									"    pm.expect(jsonData.message).to.include('revoked');",
+									"});",
+									"",
+									"pm.test(\"Key status updated\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData.data.status).to.equal('revoked');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"id\": \"{{test_key_id}}\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/keys/revoke",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys",
+								"revoke"
+							]
+						},
+						"description": "Revoke a valid API key"
+					},
+					"response": []
+				},
+				{
+					"name": "Revoke API Key - Already Revoked",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 404 or 400\", function () {",
+									"    pm.expect(pm.response.code).to.be.oneOf([404, 400]);",
+									"});",
+									"",
+									"pm.test(\"Error response for already revoked key\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData.success).to.be.false;",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"id\": \"{{test_key_id}}\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/keys/revoke",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys",
+								"revoke"
+							]
+						},
+						"description": "Try to revoke an already revoked key"
+					},
+					"response": []
+				},
+				{
+					"name": "Revoke API Key - Invalid ID",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 404\", function () {",
+									"    pm.response.to.have.status(404);",
+									"});",
+									"",
+									"pm.test(\"Key not found response\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData.success).to.be.false;",
+									"    pm.expect(jsonData.message).to.include('not found');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"id\": \"999999\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/keys/revoke",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys",
+								"revoke"
+							]
+						},
+						"description": "Try to revoke a non-existent key"
+					},
+					"response": []
+				}
+			],
+			"description": "Test API key revocation functionality"
+		},
+		{
+			"name": "API Key Listing",
+			"item": [
+				{
+					"name": "List All Keys - Default",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 200\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test(\"Response has pagination\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData.data).to.have.property('pagination');",
+									"    pm.expect(jsonData.data.pagination).to.have.property('total');",
+									"});",
+									"",
+									"pm.test(\"Keys array present\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData.data).to.have.property('keys');",
+									"    pm.expect(jsonData.data.keys).to.be.an('array');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/keys",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys"
+							]
+						},
+						"description": "List all API keys with default pagination"
+					},
+					"response": []
+				},
+				{
+					"name": "List Keys - With User Filter",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 200\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test(\"Filtered results for user\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    if (jsonData.data.keys.length > 0) {",
+									"        jsonData.data.keys.forEach(key => {",
+									"            pm.expect(key.user_id).to.equal(123);",
+									"        });",
+									"    }",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/keys?user_id=123",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys"
+							],
+							"query": [
+								{
+									"key": "user_id",
+									"value": "123"
+								}
+							]
+						},
+						"description": "List keys filtered by specific user ID"
+					},
+					"response": []
+				},
+				{
+					"name": "List Keys - With Status Filter",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 200\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test(\"Filtered results for status\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    if (jsonData.data.keys.length > 0) {",
+									"        jsonData.data.keys.forEach(key => {",
+									"            pm.expect(key.status).to.equal('active');",
+									"        });",
+									"    }",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/keys?status=active",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys"
+							],
+							"query": [
+								{
+									"key": "status",
+									"value": "active"
+								}
+							]
+						},
+						"description": "List keys filtered by status"
+					},
+					"response": []
+				},
+				{
+					"name": "List Keys - With Pagination",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 200\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test(\"Respects pagination limits\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData.data.keys.length).to.be.at.most(5);",
+									"});",
+									"",
+									"pm.test(\"Pagination metadata correct\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData.data.pagination.limit).to.equal(5);",
+									"    pm.expect(jsonData.data.pagination.offset).to.equal(0);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/keys?limit=5&offset=0",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys"
+							],
+							"query": [
+								{
+									"key": "limit",
+									"value": "5"
+								},
+								{
+									"key": "offset",
+									"value": "0"
+								}
+							]
+						},
+						"description": "List keys with pagination parameters"
+					},
+					"response": []
+				},
+				{
+					"name": "List Keys - Combined Filters",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 200\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test(\"Multiple filters applied\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    if (jsonData.data.keys.length > 0) {",
+									"        jsonData.data.keys.forEach(key => {",
+									"            pm.expect(key.user_id).to.equal(456);",
+									"            pm.expect(key.status).to.equal('active');",
+									"        });",
+									"    }",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/keys?user_id=456&status=active&limit=10",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys"
+							],
+							"query": [
+								{
+									"key": "user_id",
+									"value": "456"
+								},
+								{
+									"key": "status",
+									"value": "active"
+								},
+								{
+									"key": "limit",
+									"value": "10"
+								}
+							]
+						},
+						"description": "List keys with multiple filters and pagination"
+					},
+					"response": []
+				}
+			],
+			"description": "Test API key listing with various filters and pagination"
+		},
+		{
+			"name": "Edge Cases & Error Handling",
+			"item": [
+				{
+					"name": "Rate Limiting Test",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"// This test might pass or fail depending on rate limiting implementation",
+									"pm.test(\"Rate limiting response\", function () {",
+									"    if (pm.response.code === 429) {",
+									"        const jsonData = pm.response.json();",
+									"        pm.expect(jsonData.message).to.include('rate');",
+									"    } else {",
+									"        pm.expect(pm.response.code).to.be.oneOf([200, 201, 400, 401, 403, 404]);",
+									"    }",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"api_key\": \"{{test_api_key}}\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/keys/validate",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys",
+								"validate"
+							]
+						},
+						"description": "Test for rate limiting (run multiple times rapidly)"
+					},
+					"response": []
+				},
+				{
+					"name": "Malformed JSON Request",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 400\", function () {",
+									"    pm.response.to.have.status(400);",
+									"});",
+									"",
+									"pm.test(\"JSON parse error handled\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData.success).to.be.false;",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{ \"userId\": 123, \"permissions\": [\"read\", }"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/keys",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys"
+							]
+						},
+						"description": "Test handling of malformed JSON"
+					},
+					"response": []
+				},
+				{
+					"name": "Empty Request Body",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Status code is 400\", function () {",
+									"    pm.response.to.have.status(400);",
+									"});",
+									"",
+									"pm.test(\"Empty body handled properly\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData.success).to.be.false;",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": ""
+						},
+						"url": {
+							"raw": "{{base_url}}/api/keys",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys"
+							]
+						},
+						"description": "Test handling of empty request body"
+					},
+					"response": []
+				},
+				{
+					"name": "SQL Injection Test",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"SQL injection prevented\", function () {",
+									"    // Should return error, not execute malicious SQL",
+									"    pm.expect(pm.response.code).to.be.oneOf([400, 401, 404]);",
+									"    ",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData.success).to.be.false;",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"api_key\": \"'; DROP TABLE api_keys; --\",\n  \"required_permissions\": [\"read\"]\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/keys/validate",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys",
+								"validate"
+							]
+						},
+						"description": "Test SQL injection prevention"
+					},
+					"response": []
+				}
+			],
+			"description": "Test edge cases, error handling, and security"
+		},
+		{
+			"name": "Performance & Load Testing",
+			"item": [
+				{
+					"name": "Bulk Key Creation",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Bulk creation performance acceptable\", function () {",
+									"    pm.expect(pm.response.responseTime).to.be.below(5000); // 5 seconds",
+									"});",
+									"",
+									"pm.test(\"Status code is 201\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"userId\": {{$randomInt}},\n  \"permissions\": [\"read\", \"write\"]\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/keys",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys"
+							]
+						},
+						"description": "Create keys with random user IDs for load testing"
+					},
+					"response": []
+				},
+				{
+					"name": "Large Pagination Test",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test(\"Large pagination handled\", function () {",
+									"    pm.expect(pm.response.responseTime).to.be.below(10000); // 10 seconds",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test(\"Pagination limits enforced\", function () {",
+									"    const jsonData = pm.response.json();",
+									"    // Should be limited to max 100 items",
+									"    pm.expect(jsonData.data.keys.length).to.be.at.most(100);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/keys?limit=1000&offset=0",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"api",
+								"keys"
+							],
+							"query": [
+								{
+									"key": "limit",
+									"value": "1000"
+								},
+								{
+									"key": "offset",
+									"value": "0"
+								}
+							]
+						},
+						"description": "Test large pagination requests"
+					},
+					"response": []
+				}
+			],
+			"description": "Performance and load testing scenarios"
+		}
+	],
+	"event": [
+		{
+			"listen": "prerequest",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					"// Pre-request script runs before each request",
+					"// Add any global setup logic here",
+					"",
+					"// Log the request for debugging",
+					"console.log('Request to:', pm.request.url.toString());",
+					"",
+					"// Set timestamp for performance testing",
+					"pm.environment.set('request_timestamp', Date.now());"
+				]
+			}
+		},
+		{
+			"listen": "test",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					"// Post-response script runs after each request",
+					"",
+					"// Log response time",
+					"const startTime = pm.environment.get('request_timestamp');",
+					"if (startTime) {",
+					"    const responseTime = Date.now() - parseInt(startTime);",
+					"    console.log('Response time:', responseTime + 'ms');",
+					"}",
+					"",
+					"// Global tests that run for all requests",
+					"pm.test('Response time is reasonable', function () {",
+					"    pm.expect(pm.response.responseTime).to.be.below(30000); // 30 seconds max",
+					"});",
+					"",
+					"pm.test('Response has proper content type', function () {",
+					"    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+					"});",
+					"",
+					"// Log any errors for debugging",
+					"if (pm.response.code >= 400) {",
+					"    console.log('Error Response:', pm.response.text());",
+					"}"
+				]
+			}
+		}
+	],
+	"variable": [
+		{
+			"key": "base_url",
+			"value": "http://localhost:3000",
+			"description": "Base URL for the Key Manager API"
+		},
+		{
+			"key": "test_api_key",
+			"value": "",
+			"description": "Stores generated API key for testing"
+		},
+		{
+			"key": "test_key_id",
+			"value": "",
+			"description": "Stores generated key ID for testing"
+		},
+		{
+			"key": "admin_api_key",
+			"value": "",
+			"description": "Stores admin API key for privileged operations"
+		},
+		{
+			"key": "admin_key_id",
+			"value": "",
+			"description": "Stores admin key ID for testing"
+		},
+		{
+			"key": "permanent_api_key",
+			"value": "",
+			"description": "Stores permanent API key for testing"
+		}
+	]
+}

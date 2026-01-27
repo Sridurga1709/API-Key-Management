@@ -103,18 +103,14 @@ export class KeyManagerService {
       // Step 3: Create API key with client_id referencing sa_info id
       const generationParams: KeyGenerationParams = {
         userId: saInfo.id, // Use sa_info id as client_id
+        name,
         permissions,
         expiresAt: expiryDate,
+        description,
+        isActive: is_active,
       };
 
       const result = await this.keyGenerationService.generateApiKey(generationParams);
-      
-      // Update the API key with name, description, and is_active
-      await this.apiKeyRepo.update(result.keyId, {
-        name,
-        description: description,
-        is_active,
-      });
 
       const duration = Date.now() - startTime;
       logger.logOperation('api_key_create', true, {
@@ -137,6 +133,7 @@ export class KeyManagerService {
           raw_key: result.rawKey,
           user_id,
           client_id: saInfo.id,
+          client_secret: saInfo.client_secret,
           name,
           permissions: result.permissions,
           description: description || null,

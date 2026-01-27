@@ -3,8 +3,11 @@
 // Parameters for generating a new API key
 export interface KeyGenerationParams {
   userId: string; // ID of the service account (client) for whom the key is being generated
+  name: string; // Name/description of the API key
   permissions: string[]; // Array of permissions to associate with the key
   expiresAt?: Date | null; // Optional expiration date
+  description?: string; // Optional detailed description
+  isActive?: boolean; // Active status flag
 }
 
 // Result of API key generation operation

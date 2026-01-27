@@ -60,8 +60,11 @@ export class KeyGenerationService {
     // Generate unique API key with collision detection and retry logic
     async generateUniqueKey(
         userId: string,
+        name: string,
         permissions: string[] = [],
-        expiresAt: Date | null = null
+        expiresAt: Date | null = null,
+        description?: string,
+        isActive: boolean = true
     ): Promise<UniqueKeyResult> {
         let attempt = 0;
 
@@ -76,7 +79,7 @@ export class KeyGenerationService {
 
                 if (!exists) {
                     // No collision, create the key record
-                    const keyRecord = await this.createKeyRecord(keyHash, userId, permissions, expiresAt);
+                    const keyRecord = await this.createKeyRecord(keyHash, userId, name, permissions, expiresAt, description, isActive);
 
                     // Log successful generation
                     await this.logKeyGeneration(keyRecord.id.toString(), userId.toString(), 'success');
@@ -116,19 +119,23 @@ export class KeyGenerationService {
     async createKeyRecord(
         keyHash: string,
         userId: string,
+        name: string,
         permissions: string[],
-        expiresAt: Date | null
+        expiresAt: Date | null,
+        description?: string,
+        isActive: boolean = true
     ): Promise<ApiKey> {
         try {
             // Create the database entity with comprehensive metadata
             const entity = this.apiKeyRepository.create({
+                name,
                 client_id: userId,
                 hashed_key: keyHash, // Store full bcrypt hash
                 permission_list: permissions,
                 expiry_date: expiresAt || new Date(Date.now() + this.config.defaultExpiryDays * 24 * 60 * 60 * 1000),
-                is_active: true,
+                is_active: isActive,
                 created_by: 'key-generation-service',
-                description: `Generated API key for client ${userId}`
+                description: description || `Generated API key for client ${userId}`
             });
 
             // Persist to database
@@ -208,7 +215,7 @@ export class KeyGenerationService {
 
     // Main method: generate API key with validation, collision detection, and error handling
     async generateApiKey(params: KeyGenerationParams): Promise<KeyGenerationResult> {
-        const { userId, permissions = [], expiresAt = null } = params;
+        const { userId, name, permissions = [], expiresAt = null, description, isActive = true } = params;
         const startTime = Date.now();
 
         try {
@@ -216,7 +223,7 @@ export class KeyGenerationService {
             this.validateGenerationInput(userId, permissions, expiresAt);
 
             // Generate the unique key with collision detection
-            const result = await this.generateUniqueKey(userId, permissions, expiresAt);
+            const result = await this.generateUniqueKey(userId, name, permissions, expiresAt, description, isActive);
 
             const generationTime = Date.now() - startTime;
 

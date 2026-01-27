@@ -4,6 +4,7 @@
 export * from './key-manager.module';
 export * from './key-manager.service';
 export * from './entities/api-key.entity';
+export * from './entities/sa-info.entity';
 
 // Interface exports
 export * from './interfaces/dto.interface';

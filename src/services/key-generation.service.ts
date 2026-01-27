@@ -59,7 +59,7 @@ export class KeyGenerationService {
 
     // Generate unique API key with collision detection and retry logic
     async generateUniqueKey(
-        userId: number,
+        userId: string,
         permissions: string[] = [],
         expiresAt: Date | null = null
     ): Promise<UniqueKeyResult> {
@@ -85,7 +85,7 @@ export class KeyGenerationService {
                         rawKey, // Return raw key only once
                         keyRecord: {
                             id: keyRecord.id.toString(),
-                            userId: keyRecord.user_id,
+                            userId: keyRecord.client_id,
                             permissions: keyRecord.permission_list,
                             createdAt: keyRecord.created_at,
                             expiresAt: keyRecord.expiry_date,
@@ -115,20 +115,20 @@ export class KeyGenerationService {
     // Create key record in database with metadata
     async createKeyRecord(
         keyHash: string,
-        userId: number,
+        userId: string,
         permissions: string[],
         expiresAt: Date | null
     ): Promise<ApiKey> {
         try {
             // Create the database entity with comprehensive metadata
             const entity = this.apiKeyRepository.create({
-                user_id: userId,
+                client_id: userId,
                 hashed_key: keyHash, // Store full bcrypt hash
                 permission_list: permissions,
                 expiry_date: expiresAt || new Date(Date.now() + this.config.defaultExpiryDays * 24 * 60 * 60 * 1000),
                 is_active: true,
                 created_by: 'key-generation-service',
-                comments: `Generated API key for user ${userId}`
+                description: `Generated API key for client ${userId}`
             });
 
             // Persist to database
@@ -173,10 +173,10 @@ export class KeyGenerationService {
     }
 
     // Validate key generation input parameters
-    validateGenerationInput(userId: number, permissions: string[], expiresAt: Date | null): void {
+    validateGenerationInput(userId: string, permissions: string[], expiresAt: Date | null): void {
         // Validate user ID
-        if (!userId || typeof userId !== 'number' || userId <= 0) {
-            throw new Error('User ID is required and must be a positive number');
+        if (!userId || typeof userId !== 'string' || userId.trim().length === 0) {
+            throw new Error('Client ID is required and must be a non-empty string');
         }
 
         // Validate permissions

@@ -2,8 +2,10 @@ import { Injectable, HttpException, HttpStatus } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Request } from 'express';
+import * as crypto from 'crypto';
 import { ApiKey } from './entities/api-key.entity';
-import { CreateApiKeyDto, ValidateApiKeyDto, ListKeysQueryDto } from './interfaces/dto.interface';
+import { SaInfo } from './entities/sa-info.entity';
+import { CreateApiKeyDto, ValidateApiKeyDto, UpdateApiKeyDto, ListKeysQueryDto } from './interfaces/dto.interface';
 import { KeyGenerationParams } from './interfaces/service.interface';
 import { logger } from './utils/logger.util';
 import { ApiKeyModel, createApiKeyModel } from './models/api-key.model';
@@ -19,7 +21,9 @@ export class KeyManagerService {
 
   constructor(
     @InjectRepository(ApiKey)
-    private readonly apiKeyRepo: Repository<ApiKey>
+    private readonly apiKeyRepo: Repository<ApiKey>,
+    @InjectRepository(SaInfo)
+    private readonly saInfoRepo: Repository<SaInfo>
   ) {
     this.apiKeyModel = createApiKeyModel(this.apiKeyRepo);
   }
@@ -29,12 +33,14 @@ export class KeyManagerService {
     const startTime = Date.now();
 
     try {
-      const { user_id, permissions = [], expires_at, comments } = createKeyDto;
+      const { user_id, name, permissions = [], expires_at, description, is_active = true } = createKeyDto;
       logger.info('API key creation initiated', {
         userId: user_id,
+        name,
         permissions: permissions?.length || 0,
         hasExpiry: !!expires_at,
-        comments: !!comments,
+        description: !!description,
+        isActive: is_active,
         endpoint: 'POST /api/keys',
       });
 
@@ -70,20 +76,52 @@ export class KeyManagerService {
         }
       }
 
+      // Step 1: Check if sa_info record exists for user_id
+      let saInfo = await this.saInfoRepo.findOne({ where: { user_id } });
+      
+      // Step 2: If not present, create sa_info record
+      if (!saInfo) {
+        logger.info('Creating new sa_info record', { userId: user_id });
+        
+        // Generate base64 encoded random bytes for client_secret
+        const randomBytes = crypto.randomBytes(32);
+        const clientSecret = randomBytes.toString('base64');
+        
+        const newSaInfo = this.saInfoRepo.create({
+          user_id,
+          client_secret: clientSecret,
+          description: description,
+          created_by: 'key-manager-service',
+        });
+        
+        saInfo = await this.saInfoRepo.save(newSaInfo);
+        logger.info('sa_info record created', { saInfoId: saInfo.id, userId: user_id });
+      } else {
+        logger.info('Using existing sa_info record', { saInfoId: saInfo.id, userId: user_id });
+      }
+
+      // Step 3: Create API key with client_id referencing sa_info id
       const generationParams: KeyGenerationParams = {
-        userId: user_id,
+        userId: saInfo.id, // Use sa_info id as client_id
+        name,
         permissions,
         expiresAt: expiryDate,
+        description,
+        isActive: is_active,
       };
 
       const result = await this.keyGenerationService.generateApiKey(generationParams);
+
       const duration = Date.now() - startTime;
       logger.logOperation('api_key_create', true, {
         userId: user_id,
+        clientId: saInfo.id,
         keyId: result.keyId,
+        name,
         duration,
         permissions: result.permissions,
         hasExpiry: !!result.expiresAt,
+        isActive: is_active,
         endpoint: 'POST /api/keys',
       });
 
@@ -93,9 +131,13 @@ export class KeyManagerService {
         data: {
           key_id: result.keyId,
           raw_key: result.rawKey,
-          user_id: result.userId,
+          user_id,
+          client_id: saInfo.id,
+          client_secret: saInfo.client_secret,
+          name,
           permissions: result.permissions,
-          comments: comments || null,
+          description: description || null,
+          is_active,
           created_at: result.createdAt,
           expires_at: result.expiresAt,
           status: result.status,
@@ -138,46 +180,51 @@ export class KeyManagerService {
       endpoint: 'POST /keys/validate',
       requiredPermissions: validateKeyDto.required_permissions,
       hasApiKey: !!validateKeyDto.api_key,
+      clientId: validateKeyDto.client_id,
       timestamp: new Date().toISOString(),
     });
 
     try {
-      const { api_key, required_permissions = [] } = validateKeyDto;
+      const { client_id, client_secret, api_key, required_permissions = [] } = validateKeyDto;
 
+      // Step 1: Check if client_id exists in sa_info
+      const saInfo = await this.saInfoRepo.findOne({ where: { id: client_id } });
+      
+      if (!saInfo) {
+        throw new HttpException(
+          {
+            success: false,
+            message: 'Invalid client credentials',
+            code: 'INVALID_CLIENT_ID',
+            timestamp: new Date().toISOString(),
+          },
+          HttpStatus.UNAUTHORIZED,
+        );
+      }
+
+      // Step 2: Verify client_secret
+      if (saInfo.client_secret !== client_secret) {
+        throw new HttpException(
+          {
+            success: false,
+            message: 'Invalid client credentials',
+            code: 'INVALID_CLIENT_SECRET',
+            timestamp: new Date().toISOString(),
+          },
+          HttpStatus.UNAUTHORIZED,
+        );
+      }
+
+      // Step 3: Validate the API key
       const validationResult = await this.keyValidationService.validateApiKey({
         keyToValidate: api_key,
         requiredPermissions: required_permissions,
-        clientId: 'key-manager-service'
+        clientId: client_id
       });
 
       const duration = Date.now() - startTime;
 
-      if (validationResult.isValid) {
-        logger.logOperation('api_key_validate', true, {
-          keyId: validationResult.keyInfo?.id,
-          userId: validationResult.keyInfo?.userId,
-          permissions: validationResult.keyInfo?.permissions,
-          requiredPermissions: required_permissions,
-          duration,
-          endpoint: 'POST /keys/validate',
-        });
-
-        return {
-          success: true,
-          message: 'API key is valid',
-          code: 'KEY_VALID',
-          data: {
-            key_id: validationResult.keyInfo?.id,
-            user_id: validationResult.keyInfo?.userId,
-            permissions: validationResult.keyInfo?.permissions,
-            required_permissions: required_permissions,
-            has_required_permissions: true,
-            expires_at: validationResult.keyInfo?.expiresAt,
-            status: validationResult.keyInfo?.status,
-          },
-          timestamp: validationResult.timestamp,
-        };
-      } else {
+      if (!validationResult.isValid) {
         logger.logOperation('api_key_validate', false, {
           reason: validationResult.reason,
           requiredPermissions: required_permissions,
@@ -203,6 +250,33 @@ export class KeyManagerService {
           validationResult.statusCode,
         );
       }
+
+      logger.logOperation('api_key_validate', true, {
+        keyId: validationResult.keyInfo?.id,
+        userId: saInfo.user_id,
+        clientId: client_id,
+        permissions: validationResult.keyInfo?.permissions,
+        requiredPermissions: required_permissions,
+        duration,
+        endpoint: 'POST /keys/validate',
+      });
+
+      return {
+        success: true,
+        message: 'API key is valid',
+        code: 'KEY_VALID',
+        data: {
+          key_id: validationResult.keyInfo?.id,
+          user_id: saInfo.user_id,
+          client_id: saInfo.id,
+          permissions: validationResult.keyInfo?.permissions,
+          required_permissions: required_permissions,
+          has_required_permissions: true,
+          expires_at: validationResult.keyInfo?.expiresAt,
+          status: validationResult.keyInfo?.status,
+        },
+        timestamp: validationResult.timestamp,
+      };
     } catch (error) {
       const duration = Date.now() - startTime;
       const errorMessage = error instanceof Error ? error.message : 'Unknown validation error';
@@ -224,6 +298,169 @@ export class KeyManagerService {
           error: 'Internal Server Error',
           message: 'Validation service error',
           code: 'VALIDATION_SERVICE_ERROR',
+          timestamp: new Date().toISOString(),
+          ...(process.env.NODE_ENV === 'development' && { details: errorMessage }),
+        },
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+  }
+
+  // Update API key expiry and active status
+  async updateApiKey(id: string, updateKeyDto: UpdateApiKeyDto) {
+    const startTime = Date.now();
+
+    logger.logOperation('api_key_update_start', true, {
+      keyId: id,
+      endpoint: 'PUT /keys/:id',
+      timestamp: new Date().toISOString(),
+    });
+
+    try {
+      if (!id) {
+        throw new HttpException(
+          {
+            error: 'Bad Request',
+            message: 'Key ID is required',
+            code: 'MISSING_KEY_ID',
+            timestamp: new Date().toISOString(),
+          },
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+
+      const { expires_at, is_active } = updateKeyDto;
+
+      // Validate at least one field is provided
+      if (expires_at === undefined && is_active === undefined) {
+        throw new HttpException(
+          {
+            error: 'Bad Request',
+            message: 'At least one field (expires_at or is_active) must be provided',
+            code: 'MISSING_UPDATE_FIELDS',
+            timestamp: new Date().toISOString(),
+          },
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+
+      // Find the existing key
+      const existingKey = await this.apiKeyRepo.findOne({ where: { id: parseInt(id) } });
+      
+      if (!existingKey) {
+        logger.logOperation('api_key_update', false, {
+          keyId: id,
+          reason: 'Key not found',
+          duration: Date.now() - startTime,
+          endpoint: 'PUT /keys/:id',
+        });
+
+        throw new HttpException(
+          {
+            error: 'Not Found',
+            message: 'API key not found',
+            code: 'KEY_NOT_FOUND',
+            timestamp: new Date().toISOString(),
+          },
+          HttpStatus.NOT_FOUND,
+        );
+      }
+
+      // Prepare update data
+      const updateData: any = {};
+
+      // Validate and set expiry date if provided
+      if (expires_at !== undefined) {
+        const expiryDate = new Date(expires_at);
+
+        // Check for invalid date
+        if (isNaN(expiryDate.getTime())) {
+          throw new HttpException(
+            {
+              error: 'Bad Request',
+              message: 'expires_at must be a valid ISO date string',
+              code: 'INVALID_EXPIRY_DATE',
+              timestamp: new Date().toISOString(),
+            },
+            HttpStatus.BAD_REQUEST,
+          );
+        }
+
+        // Check for past date
+        if (expiryDate <= new Date()) {
+          throw new HttpException(
+            {
+              error: 'Bad Request',
+              message: 'expires_at must be in the future',
+              code: 'EXPIRY_DATE_PAST',
+              timestamp: new Date().toISOString(),
+            },
+            HttpStatus.BAD_REQUEST,
+          );
+        }
+
+        updateData.expiry_date = expiryDate;
+      }
+
+      // Set is_active if provided
+      if (is_active !== undefined) {
+        updateData.is_active = is_active;
+      }
+
+      // Add updated_by audit field
+      updateData.updated_by = 'key-manager-service';
+
+      // Perform the update
+      await this.apiKeyRepo.update(parseInt(id), updateData);
+
+      // Fetch the updated key
+      const updatedKey = await this.apiKeyRepo.findOne({ where: { id: parseInt(id) } });
+      const duration = Date.now() - startTime;
+
+      logger.logOperation('api_key_update', true, {
+        keyId: updatedKey!.id,
+        clientId: updatedKey!.client_id,
+        updatedFields: Object.keys(updateData),
+        duration,
+        endpoint: 'PUT /keys/:id',
+      });
+
+      return {
+        success: true,
+        message: 'API key updated successfully',
+        data: {
+          key_id: updatedKey!.id,
+          client_id: updatedKey!.client_id,
+          name: updatedKey!.name,
+          permissions: updatedKey!.permission_list,
+          description: updatedKey!.description,
+          is_active: updatedKey!.is_active,
+          expires_at: updatedKey!.expiry_date,
+          status: updatedKey!.is_active ? 'active' : 'inactive',
+          updated_at: updatedKey!.updated_at,
+        },
+        timestamp: new Date().toISOString(),
+      };
+    } catch (error) {
+      const duration = Date.now() - startTime;
+      const errorMessage = error instanceof Error ? error.message : 'Unknown update error';
+
+      logger.logOperation('api_key_update', false, {
+        keyId: id,
+        duration,
+        error: errorMessage,
+        endpoint: 'PUT /keys/:id',
+      });
+
+      if (error instanceof HttpException) {
+        throw error;
+      }
+
+      throw new HttpException(
+        {
+          error: 'Internal Server Error',
+          message: 'Failed to update API key',
+          code: 'KEY_UPDATE_ERROR',
           timestamp: new Date().toISOString(),
           ...(process.env.NODE_ENV === 'development' && { details: errorMessage }),
         },
@@ -279,7 +516,7 @@ export class KeyManagerService {
 
       logger.logOperation('api_key_revoke', true, {
         keyId: updatedKey.id,
-        userId: updatedKey.user_id,
+        clientId: updatedKey.client_id,
         previousStatus: 'active',
         newStatus: updatedKey.is_active ? 'active' : 'revoked',
         duration,
@@ -291,7 +528,7 @@ export class KeyManagerService {
         message: 'API key revoked successfully',
         data: {
           key_id: updatedKey.id,
-          user_id: updatedKey.user_id,
+          client_id: updatedKey.client_id,
           status: updatedKey.is_active ? 'active' : 'revoked',
           revoked_at: new Date().toISOString(),
         },
@@ -353,9 +590,9 @@ export class KeyManagerService {
         data: {
           keys: result.keys.map((key: ApiKey) => ({
             id: key.id,
-            user_id: key.user_id,
+            client_id: key.client_id,
             permissions: key.permission_list,
-            comments: key.comments ? key.comments.split('Key: ')[1]?.split('.')[0] : null,
+            description: key.description,
             created_at: key.created_at,
             expires_at: key.expiry_date,
             status: key.is_active ? 'active' : 'inactive',

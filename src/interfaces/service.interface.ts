@@ -2,16 +2,19 @@
 
 // Parameters for generating a new API key
 export interface KeyGenerationParams {
-  userId: number; // ID of the user for whom the key is being generated
+  userId: string; // ID of the service account (client) for whom the key is being generated
+  name: string; // Name/description of the API key
   permissions: string[]; // Array of permissions to associate with the key
   expiresAt?: Date | null; // Optional expiration date
+  description?: string; // Optional detailed description
+  isActive?: boolean; // Active status flag
 }
 
 // Result of API key generation operation
 export interface KeyGenerationResult {
   keyId: string; // Unique identifier for the generated key
   rawKey: string; // The actual API key value (show only once)
-  userId: number; // ID of the user who owns this key
+  userId: string; // ID of the service account (client) who owns this key
   permissions: string[]; // Array of permissions associated with this key
   createdAt: Date; // Timestamp when the key was created
   expiresAt?: Date | null; // Optional expiration date
@@ -29,7 +32,7 @@ export interface ValidationResult {
   // Detailed information about the validated key (only when isValid = true)
   keyInfo?: {
     id: string; // Database ID of the validated key
-    userId: number; // ID of the user who owns the key
+    userId: string; // ID of the service account (client) who owns the key
     permissions: string[]; // Array of permissions associated with the key
     expiresAt?: Date | null; // Expiration date of the key
     status: string; // Current status of the key
@@ -61,7 +64,7 @@ export interface UniqueKeyResult {
     rawKey: string;
     keyRecord: {
         id: string;
-        userId: number;
+        userId: string;
         permissions: string[];
         createdAt: Date;
         expiresAt: Date | null;

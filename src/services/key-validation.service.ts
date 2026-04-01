@@ -38,7 +38,7 @@ export class KeyValidationService {
       // Database validation - find key using bcrypt comparison
       const allKeys = await this.apiKeyRepository.find({
         where: { is_active: true },
-        select: ['id', 'user_id', 'hashed_key', 'permission_list', 'expiry_date', 'is_active', 'created_at']
+        select: ['id', 'client_id', 'hashed_key', 'permission_list', 'expiry_date', 'is_active', 'created_at']
       });
 
       let keyRecord: ApiKey | null = null;
@@ -116,7 +116,7 @@ export class KeyValidationService {
         timestamp: new Date().toISOString(),
         keyInfo: {
           id: keyRecord.id.toString(),
-          userId: keyRecord.user_id,
+          userId: keyRecord.client_id,
           permissions: keyPermissions,
           expiresAt: keyRecord.expiry_date,
           status: keyRecord.is_active ? 'active' : 'inactive'
